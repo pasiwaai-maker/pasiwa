@@ -1,29 +1,29 @@
 """Area of interest shared by all pipeline steps.
 
-Centre: the Google Maps pin, 22.605156 N 120.300962 E (前鎮區, 成功二路 × 復興三路, by the 中鋼總部大樓).
-The grid is rotated to the Asia New Bay Area street grid, like the Warsaw original is rotated to the PKiN axes.
-THETA was measured from OSM building and road edges in the area (length-weighted histogram of edge angles mod 90°:
-peak at 20°, see voxelize.py --angles), so walls and streets fall on voxel faces instead of staircases.
+南到夢時代、北到高雄市立美術館、東到衛武營，西邊含亞灣與 85 大樓。
+Local metric coords: x east, y north, metres from (LAT0, LON0) — the same origin the browser used when it compacted the
+OSM data (data/raw/osm_compact_big.json). Equirectangular is fine at this size (< 10 km).
 
-Local metric coords: x east, y north, metres from the centre (equirectangular, fine for under 2 km).
-Grid coords: i = column along the street axis at THETA, j = row (grows towards the rotated "south"); cell (i, j) spans
-[i, i+1) x [j, j+1). 1 cell = 1 m.
+The grid is rotated THETA so the 亞灣 / 苓雅 / 前鎮 street grid falls on voxel faces. Measured over the whole area from
+OSM road edges (length-weighted angle histogram mod 90°): the 20° family is the largest single peak; the north (三民、
+鼓山) is closer to 0°, so it shows some staircasing there.
+Grid coords: i along EU, j along EV (EV points roughly south), cell (i, j) spans [i, i+1) x [j, j+1); 1 cell = 1 m.
 """
 import math
 
 import numpy as np
 
-LAT0, LON0 = 22.605156, 120.300962
-KX = math.cos(math.radians(LAT0)) * 111320.0  # metres per degree of longitude
-KY = 110574.0                                  # metres per degree of latitude
+LAT0, LON0 = 22.625, 120.316
+KX = math.cos(math.radians(LAT0)) * 111320.0
+KY = 110574.0
 THETA = math.radians(20.0)
-# 1800 x 1800 m. A 1 km square around the pin would miss the 85 Sky Tower (~700 m north) and the exhibition centre
-# (~600 m west), so the square is 1.8 km wide to keep both with a margin.
-W = D = 1800
-I0, J0 = W // 2, D // 2
+TILE = 256
+# rotated-frame extent: u in [U0, U0+W), v in [V0, V0+D); covers 美術館 (v≈-4325), 衛武營 (u≈2462), 夢時代 (v≈2764)
+U0, V0 = -2420.0, -4800.0
+W, D = 21 * TILE, 31 * TILE          # 5376 x 7936 m
 
-EU = np.array([math.cos(THETA), math.sin(THETA)])    # grid +i in local metres
-EV = np.array([math.sin(THETA), -math.cos(THETA)])   # grid +j in local metres
+EU = np.array([math.cos(THETA), math.sin(THETA)])
+EV = np.array([math.sin(THETA), -math.cos(THETA)])
 
 
 def to_local(lon, lat):
@@ -31,10 +31,14 @@ def to_local(lon, lat):
 
 
 def local_to_grid(x, y):
-    x, y = np.asarray(x), np.asarray(y)
-    return I0 + x * EU[0] + y * EU[1], J0 + x * EV[0] + y * EV[1]
+    x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    return x * EU[0] + y * EU[1] - U0, x * EV[0] + y * EV[1] - V0
 
 
 def grid_to_local(i, j):
-    u, v = np.asarray(i) - I0, np.asarray(j) - J0
+    u, v = np.asarray(i) + U0, np.asarray(j) + V0
     return u * EU[0] + v * EV[0], u * EU[1] + v * EV[1]
+
+
+def lonlat_to_grid(lon, lat):
+    return local_to_grid(*to_local(lon, lat))

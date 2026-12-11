@@ -100,6 +100,9 @@ self.addEventListener('activate',e=>{ e.waitUntil(caches.keys().then(ks=>Promise
 self.addEventListener('fetch',e=>{
   const req=e.request; if(req.method!=='GET') return;
   const url=new URL(req.url);
+  // 只處理星星考題自己的檔案；同一網站其他資料夾（例如 kaohsiung-voxel/）的頁面不攔截、不快取
+  const rel=url.pathname.slice(new URL(self.registration.scope).pathname.length);
+  if(url.origin===location.origin && !(rel===''||/^(index\\.html|manifest\\.webmanifest|sw\\.js|data\\/|icons\\/|lib\\/|img\\/)/.test(rel))) return;
   // 頁面：先用網路（拿到最新版），離線時用快取
   if(req.mode==='navigate'){ e.respondWith(fetch(req).then(r=>{ const c=r.clone(); caches.open(CACHE).then(x=>x.put('index.html',c)); return r; }).catch(()=>caches.match('index.html'))); return; }
   // 題庫、附圖、函式庫、字型：快取優先，沒有才下載並存起來
